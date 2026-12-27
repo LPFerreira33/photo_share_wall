@@ -1,47 +1,65 @@
 # photo_share_wall
 
-About 200 guests scan a QR code, upload photos from their phones, and the
-approved ones play on the projector. One codebase (Hono), two Windows programs:
+A photo-sharing wall for live events. Guests scan a QR code and upload
+photos from their phones; an operator approves them, and the approved
+photos appear on a big screen. One codebase (Hono), two Windows programs:
 
 | | Local mode | Cloud mode |
 | --- | --- | --- |
-| Program | `dist/photo_share_wall_local.exe` | `dist/photo_share_wall_cloud.exe` |
-| Server | The laptop (no internet needed) | Cloudflare Worker + R2 |
-| Guest connection | Event Wi-Fi | Mobile data |
-| Guest scans | 2 (join Wi-Fi, then the QR page) | 1 |
-| Extra needs | Router that handles the crowd | Cloudflare account (R2 needs a payment method) |
+| Program | `photo_share_wall_local.exe` | `photo_share_wall_cloud.exe` |
+| Uploads go to | The laptop | Cloudflare Worker + R2 |
+| Guests connect via | The local network | Mobile data / internet |
 
-Choose one mode before printing QR cards. Photos are not moved between modes.
-The slideshow always plays from a folder on the laptop (`data/approved/`), so
-it keeps cycling if the internet drops.
+## Features
+
+- **Guest upload** — one button, multiple photos at a time, resized in the
+  browser to about 2000 px, with automatic retries.
+- **Approval workflow** — grid of pending photos, approve / reject / hide,
+  and rotate any photo 90° in place.
+- **Slideshow** — approved photos on a big screen, newest first, with
+  configurable speed (2–30 s per page), 1–12 photos per page in a grid, and
+  an optional QR code for guests to scan. Changes apply live, no restart.
+- **Offline-tolerant** — the slideshow always plays from a folder on the
+  laptop, so it keeps cycling if the network drops. In cloud mode, approved
+  photos are synced to the laptop every 5 seconds.
+- **English / Portuguese** pages for guests and operators.
+- **Safeguards** — JPEG/PNG only, checked by file content; 8 MB per file;
+  server-generated file names; admin password with stateless sessions.
 
 ## Quick start
 
+Prebuilt Windows executables are attached to the
+[GitHub Releases](https://github.com/LPFerreira33/photo_share_wall/releases).
+
+Or build them yourself (needs [Bun](https://bun.sh)):
+
 ```powershell
-# Build both .exe files (needs Bun: https://bun.sh)
 bun install
 bun run build          # -> dist/photo_share_wall_local.exe, dist/photo_share_wall_cloud.exe
-
-# Local mode — double-click the .exe, answer two questions on first run:
-dist\photo_share_wall_local.exe
-
-# Cloud mode — one-time setup first (sign-in, bucket, secrets, deploy):
-bun run cloud:setup
-# then double-click:
-dist\photo_share_wall_cloud.exe
 ```
+
+**Local mode** — double-click the local `.exe`, answer the setup questions
+on first run, and share the QR code it prints. No internet needed.
+
+**Cloud mode** — one-time setup first:
+
+```powershell
+bun run cloud:setup    # sign in, create the R2 bucket, set secrets, deploy
+```
+
+Then double-click the cloud `.exe` and enter the Worker address, admin
+password, and event token it asks for.
 
 On first run each program asks for its settings and saves them in
 `settings.json` beside the `.exe`, with photos in a `data/` folder beside it.
-Restarting resumes without asking again. `PHOTO_WALL_DIR` overrides where
-settings/data live (used by tests).
+Restarting resumes without asking again.
 
 ## How it works
 
 ```
 src/app.js            shared Hono routes (both modes)
 src/storage/disk.js   disk storage: data/{pending,approved,rejected,hidden} + index.json
-src/storage/r2.js     R2 storage (Worker): <status>/<id>.<ext> + index.json object
+src/storage/r2.js     R2 storage (Worker): <status>/<id>.<ext> + per-photo meta/<id>.json
 src/local.js          local .exe: setup prompts, LAN QR codes, server on 0.0.0.0
 src/cloud.js          cloud .exe: health check, sync loop, local slideshow server
 src/sync.js           downloads approved photos every 5 s, deletes hidden ones
@@ -67,38 +85,28 @@ Storage interface (both backends): `put`, `list`, `get`, `approve`, `reject`,
 | `GET /feed` | List of approved photos | Admin password |
 | `GET /photo/:id` | Image file | Admin password, or event token (approved only) |
 | `GET /slideshow` / `GET /slideshow/feed` | Slideshow page / approved list | Event token |
-| `GET /slideshow/settings` | Slideshow speed + photos-per-page | Event token |
-| `GET/POST /admin/settings` | Edit slideshow speed (slider) and photos-per-page | Admin password |
+| `GET /slideshow/settings` | Slideshow speed, photos-per-page, QR visibility | Event token |
+| `GET/POST /admin/settings` | Edit slideshow settings | Admin password |
 | `GET /qr?target=` | QR code as SVG (generated locally) | Admin password or event token |
 | `GET /health` | Startup check | Open |
-| `GET /sync/list`, `GET /sync/photo/:id` | Sync endpoints for the cloud .exe | `X-Admin-Password` header |
-| `GET /sync/settings` | Sync slideshow settings to the cloud .exe | `X-Admin-Password` header |
+| `GET /sync/list`, `GET /sync/photo/:id`, `GET /sync/settings` | Sync endpoints for the cloud .exe | `X-Admin-Password` header |
 
-Slideshow speed (2–30 s per page), how many photos show at once (1–12,
-grid layout), and whether the QR code is shown are set on the admin page.
-The slideshow polls these settings every 5 s, so changes apply without
-restarting it; in cloud mode the cloud .exe syncs them down too. Newly
-approved photos jump to the front of the slideshow (newest first). Admins
-can also rotate any photo 90° with the ⟳ button on its card.
+Slideshow speed, photos per page, and QR visibility are set on the admin
+page and polled by the slideshow every 5 seconds, so changes apply without
+restarting it; in cloud mode the cloud `.exe` syncs them down too. Newly
+approved photos jump to the front of the slideshow (newest first).
 
-### Safeguards
+## Safeguards
 
 - JPEG/PNG only, checked by file content (magic bytes), 8 MB per file.
 - File names are generated by the server, never taken from the guest.
 - Upload page: one button, multiple selection, client-side resize to about
   2000 px (EXIF orientation honoured), 3 uploads at a time, up to 3 retries.
   HEIC photos are rejected with a message — browsers cannot decode them.
-- Server-side resize is not possible in a Worker without extra dependencies,
-  so resizing happens in the browser before upload; the server still enforces
-  the 8 MB cap on what arrives.
 - Admin sessions are stateless tokens derived from the admin password, so the
   Worker needs no session store. `settings.json` stores the cloud password in
-  plain text (the cloud .exe must send it on every sync) — keep the laptop
+  plain text (the cloud `.exe` must send it on every sync) — keep the laptop
   secure. The Worker's secrets live in Cloudflare, not in this repo.
-
-Known trade-off: both storages keep a single `index.json` manifest, so two
-simultaneous admin decisions on the Worker can overwrite each other. Fine for
-~200 guests; use KV/Durable Objects if you need strict consistency.
 
 ## Development
 
@@ -111,14 +119,11 @@ bun run worker:dev     # wrangler dev (needs cloud:setup done once)
 Set `PHOTO_WALL_NO_BROWSER=1` to suppress auto-opening browser windows.
 Set `EVENT_NAME`, `ADMIN_PASSWORD`, `EVENT_TOKEN`, `PORT` to skip prompts.
 
-## Wedding-day checklist
+## Before you go live
 
-Before: run both .exe files, allow them through SmartScreen/firewall, upload
-from an iPhone and an Android, reserve a fixed laptop address on the router
-(local mode) or test on mobile data (cloud mode), then print QR cards.
-
-On the day: laptop on power, sleep/notifications off, display set to Extend,
-slideshow fullscreen on the projector, one trusted person on approvals, test
-upload before guests arrive.
-
-Afterwards: copy `data/` to a second drive, then delete the cloud photos.
+- Run the `.exe` you'll use and allow it through SmartScreen / the firewall.
+- Upload a test photo from a phone (iPhone and Android), approve it, and
+  confirm it reaches the big screen.
+- Confirm the QR link is final before sharing it with guests.
+- Keep the laptop plugged in, with sleep and notifications off, and put the
+  slideshow fullscreen on the display. Have one trusted person on approvals.
