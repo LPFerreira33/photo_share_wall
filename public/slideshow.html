@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{EVENT_NAME}} — Slideshow</title>
+<style>
+  html,body{margin:0;background:#000;height:100%;overflow:hidden;font-family:system-ui,sans-serif}
+  /* Images touch each other edge-to-edge and fit entirely inside their cell
+     (contain = never cropped), so cells of different aspect ratios are fine. */
+  #stage{position:fixed;inset:0;display:grid;gap:0;padding:0;box-sizing:border-box}
+  #stage img{width:100%;height:100%;min-height:0;object-fit:contain;background:#000;transition:opacity .6s}
+  #qr{position:fixed;right:16px;bottom:16px;background:#fff;padding:8px;border-radius:12px;text-align:center;color:#111;font-size:.8rem}
+  #qr img{display:block;width:128px;height:128px}
+  #caption{position:fixed;left:16px;bottom:16px;color:#fff;font-size:1.2rem;text-shadow:0 1px 6px #000}
+  #empty{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-size:1.5rem}
+  #empty[hidden]{display:none}
+</style></head>
+<body>
+<div id="stage"></div>
+<div id="empty">Waiting for the first approved photo…</div>
+<div id="caption">{{EVENT_NAME}}</div>
+<div id="qr" hidden><img id="qrimg" alt="Upload QR code"><div>Scan to share<br>your photos</div></div>
+<script>
+
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const UPLOAD_URL = '{{UPLOAD_URL}}'; // server-provided guest URL (LAN/Worker), never localhost
+
+// Playlist state: the full approved list, newest first, shown in pages of
+// `perPage` photos that wrap around the list, one page per `intervalSeconds`.
+// Settings come from the admin page (shared via the storage backend) and are
+// re-polled here, so changes apply without restarting the slideshow.
+let photos = [], pageStart = -1, settings = { intervalSeconds: 6, perPage: 1, showQr: false };
+let timer = null, generation = 0, lastRenderedKey = '';
+const stage = document.getElementById('stage'), emptyEl = document.getElementById('empty');
+const qrEl = document.getElementById('qr');
+function applyQrVisibility() { qrEl.hidden = !(settings.showQr !== false && UPLOAD_URL); }
+
+const COLUMNS = { 1: 1, 2: 2, 3: 3, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4, 9: 3, 10: 5, 11: 4, 12: 4 };
+// Version the URL on the content timestamp so a rotated photo is refetched,
+// not served from the 1-hour /photo cache.
+function photoUrl(item) {
+  return '/photo/' + item.id + '?token=' + encodeURIComponent(TOKEN)
+    + (item.decidedAt || item.uploadedAt ? '&v=' + encodeURIComponent(item.decidedAt || item.uploadedAt) : '');
+}
+
+function pageItems(start) {
+  const n = photos.length, count = Math.min(settings.perPage, n);
+  return Array.from({ length: count }, (_, k) => photos[(start + k) % n]);
+}
+
+function renderPage() {
+  if (!photos.length) {
+    stopTimer(); stage.innerHTML = ''; emptyEl.hidden = false; pageStart = -1; return;
+  }
+  pageStart = ((pageStart % photos.length) + photos.length) % photos.length;
+  // Key on id + content timestamp: a rotated photo has a new decidedAt, so
+  // the page re-renders even though the photo set did not change.
+  const key = JSON.stringify(pageItems(pageStart).map((p) => [p.id, p.decidedAt || p.uploadedAt])) + '|' + settings.perPage;
+  if (key === lastRenderedKey) return; // same page, same content already on screen
+  lastRenderedKey = key;
+  const gen = ++generation;
+  emptyEl.hidden = true; // photos exist: the waiting message must never show
+  stage.innerHTML = '';
+  stage.style.gridTemplateColumns = `repeat(${COLUMNS[settings.perPage] ?? 1}, 1fr)`;
+  const imgs = pageItems(pageStart).map((item) => {
+    const img = document.createElement('img');
+    img.alt = ''; img.style.opacity = 0; img.style.objectFit = 'contain';
+    stage.append(img);
+    return { img, id: item.id, record: item, settled: false };
+  });
+  let settled = 0;
+  const finish = () => {
+    if (gen !== generation) return; // superseded by a newer page
+    let shown = 0;
+    for (const { img, settled: ok } of imgs) {
+      if (!ok) img.remove();
+      else { shown++; requestAnimationFrame(() => { img.style.opacity = 1; }); }
+    }
+    if (!shown) emptyEl.hidden = false;
+    scheduleNext();
+  };
+  for (const item of imgs) {
+    item.img.onload = () => { item.settled = true; if (++settled === imgs.length) finish(); };
+    item.img.onerror = () => { item.settled = false; if (++settled === imgs.length) finish(); };
+    item.img.src = photoUrl(item.record);
+  }
+  // Safety net: never leave a half-loaded page on screen forever.
+  setTimeout(() => { if (gen === generation && settled < imgs.length) finish(); }, 8000);
+}
+function scheduleNext() {
+  stopTimer();
+  timer = setTimeout(() => { pageStart += settings.perPage; renderPage(); }, settings.intervalSeconds * 1000);
+}
+function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+
+async function refresh() {
+  let list, nextSettings;
+  try {
+    const [feedRes, settingsRes] = await Promise.all([
+      fetch('/slideshow/feed?token=' + encodeURIComponent(TOKEN)),
+      fetch('/slideshow/settings?token=' + encodeURIComponent(TOKEN)),
+    ]);
+    if (!feedRes.ok) return; // keep cycling what is on screen
+    list = await feedRes.json();
+    if (settingsRes.ok) nextSettings = await settingsRes.json();
+  } catch { return; }
+  const firstId = pageStart >= 0 ? photos[pageStart]?.id ?? null : null;
+  const prevIds = new Set(photos.map(p => p.id));
+  const settingsChanged = nextSettings && JSON.stringify(nextSettings) !== JSON.stringify(settings);
+  photos = list;
+  if (nextSettings) settings = nextSettings;
+  applyQrVisibility();
+  if (!photos.length) { renderPage(); return; }
+  // Last uploaded wins: the feed is newest-first, so a newly approved photo
+  // jumps straight to the front instead of waiting for the current page.
+  if (prevIds.size > 0 && list.some(p => !prevIds.has(p.id))) {
+    pageStart = 0; lastRenderedKey = ''; stopTimer(); renderPage(); return;
+  }
+  // Keep the currently shown page's first photo if it is still approved.
+  if (firstId && photos.some(p => p.id === firstId)) pageStart = photos.findIndex(p => p.id === firstId);
+  else if (pageStart < 0) pageStart = 0;
+  if (settingsChanged && lastRenderedKey) {
+    lastRenderedKey = ''; // re-render with the new layout, but keep the position
+    if (timer) { stopTimer(); renderPage(); } // reschedule with the new interval
+    else renderPage();
+  }
+  renderPage(); // no-op when the page is unchanged
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); pageStart += settings.perPage; renderPage(); }
+});
+document.body.addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+});
+(async () => {
+  if (UPLOAD_URL) {
+    document.getElementById('qrimg').src = '/qr?target=' + encodeURIComponent(UPLOAD_URL) + '&token=' + encodeURIComponent(TOKEN);
+  }
+  await refresh(); setInterval(refresh, 5000); // refresh applies showQr visibility
+})();
+</script></body></html>

@@ -1,0 +1,135 @@
+# photo\_share\_wall: implementation plan
+
+27 de dez. de 2026 · @Luís Ferreira
+
+## Goal and the two modes
+
+Build one app where about 200 guests scan a QR code and upload photos, and approved photos play on the projector. The operator runs one of two Windows programs: photo\_share\_wall\_local.exe or photo\_share\_wall\_cloud.exe. Local mode needs no Cloudflare account or code setup.
+
+|  | Local mode | Cloud mode |
+| --- | --- | --- |
+| Server | Laptop (local .exe) | Cloudflare Worker + R2 |
+| Guest connection | Event Wi-Fi from your own router | Mobile data |
+| Guest scans | 2 (join Wi-Fi, open page) | 1 |
+| Internet needed | No | Yes, for guests and laptop |
+| Extra needs | Router able to handle the crowd | Cloudflare account with a payment method for R2 |
+
+Choose one mode before printing the QR cards. Photos are not moved between modes.
+
+## Architecture and project layout
+
+Both modes share the pages and API routes; only storage and hosting differ. The slideshow always plays from a folder on the laptop, so it keeps running if the internet drops.
+
+- **Framework:** Hono, which runs on both Bun and Cloudflare Workers.
+- **Packaging:** `bun build --compile --target=bun-windows-x64` makes each `.exe`, so the laptop needs no Node.js or Bun installed.
+- **Storage interface:** `put`, `list`, `get`, `approve`, `reject`, `hide`, with one version for disk and one for R2.
+- **Cloud sync:** the cloud `.exe` downloads approved photos every 5 seconds and removes hidden ones.
+
+![Diagram: Both modes end in the same laptop slideshow (two modes, one slideshow)](images/chart-c141df49699c8fcd.png)
+
+*The text below describes the image above and may be incomplete or inexact.*
+
++ Local mode · Cloud mode
++ Guest phone · on your router Wi-Fi
++ Guest phone · on mobile data
++ Laptop server (local .exe) · receives and approves
++ Cloudflare Worker + R2 · receives and approves
++ Approved photos folder (highlighted) · on the laptop
++ Slideshow · projector, extended display
++ Guest phone · on your router Wi-Fi → Laptop server (local .exe)
++ Guest phone · on mobile data → Cloudflare Worker + R2
++ Laptop server (local .exe) → Approved photos folder: saves
++ Cloudflare Worker + R2 → Approved photos folder: sync downloads
++ Approved photos folder → Slideshow
+
+```text
+photo_share_wall/
+  src/app.js         shared routes
+  src/storage/       disk.js, r2.js
+  src/local.js       entry for local .exe
+  src/cloud.js       entry for cloud .exe
+  src/worker.js      Cloudflare entry
+  src/sync.js        cloud to laptop download
+  public/            upload, admin, slideshow pages
+  wrangler.toml      used to deploy the cloud side
+  dist/
+    photo_share_wall_local.exe
+    photo_share_wall_cloud.exe
+```
+
+## Startup, mode choice and failure handling
+
+Double-click the `.exe` for the mode you want. On first run it asks for its settings and saves them, with the photos, in a folder beside it.
+
+1. Load settings, or ask for them.
+2. Local `.exe`: ask for event name and admin password, start the server, find the laptop’s network address, show the QR codes.
+3. Cloud `.exe`: ask for the Worker address and password, check the health route, then start sync and the slideshow.
+4. Open the approval page and the slideshow window.
+
+**Keeping local mode safe from cloud problems**
+
+- The local `.exe` contains no Cloudflare setup and never contacts it.
+- The cloud side is deployed once from the source code with `npm run cloud:setup`: sign in, create the bucket, set secrets, deploy.
+- `wrangler` is needed only on the computer doing that deployment.
+
+| Problem | What the app does |
+| --- | --- |
+| Cloud not set up | Says what is missing and suggests the local .exe |
+| Worker unreachable at start | Offers to retry; the local .exe is the fallback, but printed QR codes will not match |
+| Internet drops during the event | Slideshow keeps cycling saved photos; sync retries |
+| Laptop restarts | Reads saved settings and the photo folders, then resumes |
+| Port already in use | Stops with a clear message naming the port |
+
+Neither program switches to the other mode by itself.
+
+## API, pages and safeguards
+
+| Route | Purpose | Access |
+| --- | --- | --- |
+| `GET /` | Upload page | Event token in the QR link |
+| `POST /upload` | Receive one photo | Event token |
+| `GET /admin` | Approval page | Admin password |
+| `POST /admin/:id/:action` | Approve, reject or hide | Admin password |
+| `GET /feed` | List of approved photos | Admin password |
+| `GET /photo/:id` | Image file | Admin password |
+| `GET /health` | Startup check | Open |
+
+- **Upload page:** one button, multiple selection, resize to about 2000 px, 3 uploads at a time, automatic retry.
+- **Approval page:** grid of pending photos, approve or reject with one tap or key.
+- **Slideshow:** fullscreen, new photos first, then loops; shows the QR code in a corner.
+- **Limits:** JPEG and PNG only, checked by file content; 8 MB per file.
+- **File names:** generated by the server, never taken from the guest.
+
+## Build phases
+
+Build local mode completely first, then add cloud mode on top.
+
+- [ ] **1. Core:** project setup, shared routes, disk storage, upload route. Done when a laptop browser upload lands in `data/pending`.
+- [ ] **2. Pages:** upload, approval and slideshow. Done when an approved photo appears within 10 seconds.
+- [ ] **3. Local launch:** setup questions, QR codes, window opening. Done when a phone on the router can upload.
+- [ ] **4. Cloud:** R2 storage, Worker entry, `cloud:setup`. Done when `wrangler dev` passes the same tests as local.
+- [ ] **5. Sync:** download approved photos and mirror removals. Done when the slideshow survives a disconnect.
+- [ ] **6. Hardening:** limits, retries, error messages, both .exe builds.
+- [ ] **Optional:** a local AI model on the laptop that flags doubtful photos for review.
+
+## Testing and wedding day checklist
+
+**Before the wedding**
+
+- [ ] Run both .exe files on the wedding laptop. Allow them through Windows SmartScreen and the firewall if asked.
+- [ ] Upload from an iPhone and an Android phone, including HEIC and rotated photos.
+- [ ] Load test with 2,000 photos and many simultaneous uploads.
+- [ ] Local mode: reserve a fixed laptop address on the router, and test with as many phones as you can gather.
+- [ ] Cloud mode: test on mobile data at the venue and set a usage alert.
+- [ ] Print QR cards only after the address is final.
+
+**On the day**
+
+- [ ] Laptop on power; sleep and notifications off.
+- [ ] Display set to Extend; slideshow fullscreen on the projector.
+- [ ] One trusted person on approvals.
+- [ ] Upload a test photo before guests arrive.
+
+**Afterwards**
+
+- [ ] Copy `data/` to a second drive, then delete the cloud photos.

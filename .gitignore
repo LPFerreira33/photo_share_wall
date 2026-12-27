@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+settings.json
+settings.json.tmp
+.dev.vars
+.wrangler/
+.playwright-mcp/
+*.exe
+*.log
+Thumbs.db
+.DS_Store

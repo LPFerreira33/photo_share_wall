@@ -1,0 +1,30 @@
+{
+  "name": "photo_share_wall",
+  "version": "1.0.0",
+  "description": "Guests scan a QR code and upload photos; approved photos play on the projector. Local (laptop) and Cloudflare Worker + R2 modes share one codebase.",
+  "type": "module",
+  "main": "src/local.js",
+  "scripts": {
+    "dev:local": "bun run src/local.js",
+    "dev:cloud": "bun run src/cloud.js",
+    "worker:dev": "wrangler dev",
+    "build:local": "bun build --compile --target=bun-windows-x64 --outfile dist/photo_share_wall_local.exe src/local.js",
+    "build:cloud": "bun build --compile --target=bun-windows-x64 --outfile dist/photo_share_wall_cloud.exe src/cloud.js",
+    "build": "bun run build:local && bun run build:cloud",
+    "cloud:setup": "bun run scripts/cloud-setup.js",
+    "test": "bun test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "bun": ">=1.5"
+  },
+  "dependencies": {
+    "hono": "^5.0.6",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

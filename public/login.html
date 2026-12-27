@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{EVENT_NAME}} — Admin</title>
+<style>body{font-family:system-ui,sans-serif;max-width:380px;margin:4rem auto;padding:0 1rem;text-align:center}
+input{width:100%;padding:.8rem;font-size:1rem;margin:.5rem 0;box-sizing:border-box}
+button{width:100%;padding:.8rem;font-size:1rem;background:#2563eb;color:#fff;border:0;border-radius:8px;cursor:pointer}
+#lang{width:auto;background:#fff;color:#111;border:1px solid #999;padding:.4rem 1rem}
+.error{color:#b91c1c}</style></head>
+<body>
+<h1>{{EVENT_NAME}}</h1>
+<p data-i18n="intro">Approval page — admin only.</p>
+<p id="error" class="error" hidden></p>
+<form id="form" method="post" action="/admin/login">
+  <input type="password" name="password" data-i18n-ph="password" placeholder="Admin password" autocomplete="current-password" required autofocus>
+  <button type="submit" data-i18n="signIn">Sign in</button>
+</form>
+<button id="lang" type="button" aria-label="Language / Idioma">PT</button>
+<script>
+const I18N = {
+  en: { intro: 'Approval page — admin only.', password: 'Admin password', signIn: 'Sign in', wrong: 'Wrong password.' },
+  pt: { intro: 'Página de aprovação — apenas administração.', password: 'Palavra-passe de administrador', signIn: 'Entrar', wrong: 'Palavra-passe incorreta.' },
+};
+let lang = localStorage.getItem('psw-lang') || (navigator.language?.startsWith('pt') ? 'pt' : 'en');
+const langBtn = document.getElementById('lang'), t = (k) => I18N[lang][k];
+function applyLang() {
+  langBtn.textContent = lang === 'en' ? 'PT' : 'EN';
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = t(el.dataset.i18nPh);
+  document.getElementById('error').hidden = true;
+  localStorage.setItem('psw-lang', lang);
+}
+langBtn.onclick = () => { lang = lang === 'en' ? 'pt' : 'en'; applyLang(); };
+applyLang();
+// Fetch the login so the error message can follow the chosen language.
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await fetch('/admin/login', { method: 'POST', body: new FormData(e.target), credentials: 'same-origin', redirect: 'manual' });
+  if (res.type === 'opaqueredirect' || res.status === 303 || res.status === 302) { location.href = '/admin'; return; }
+  const error = document.getElementById('error');
+  error.textContent = t('wrong'); error.hidden = false;
+});
+</script></body></html>

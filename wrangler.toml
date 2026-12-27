@@ -1,0 +1,19 @@
+name = "photo-share-wall"
+main = "src/worker.js"
+compatibility_date = "2026-12-21"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+EVENT_NAME = "Photo Share Wall"
+# ADMIN_PASSWORD and EVENT_TOKEN are secrets, set with:
+#   npm run cloud:setup   (or: wrangler secret put ADMIN_PASSWORD)
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "photo-share-wall"
+
+# Public pages are imported as text by src/app.js so they are bundled
+# into both the .exe builds (Bun) and the Worker.
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]

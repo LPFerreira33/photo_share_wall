@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{EVENT_NAME}} — Approval</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:1rem;max-width:1100px}
+  header{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+  header h1{margin:0;font-size:1.3rem}
+  .tabs button{padding:.5rem 1rem;border:1px solid #999;background:#fff;cursor:pointer;border-radius:8px}
+  .tabs button.active{background:#2563eb;color:#fff;border-color:#2563eb}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:1rem;margin-top:1rem}
+  .card{border:2px solid transparent;border-radius:12px;overflow:hidden}
+  .card.selected{border-color:#2563eb}
+  .card img{width:100%;height:180px;object-fit:cover;display:block}
+  .card .actions{display:flex;gap:.4rem;padding:.4rem}
+  .card .actions button{flex:1;padding:.5rem;border:0;border-radius:6px;cursor:pointer;color:#fff}
+  .approve{background:#15803d}.reject{background:#b91c1c}.hide{background:#6b7280}.rotate{background:#2563eb}
+  .empty{color:#666;margin-top:2rem;text-align:center}
+  kbd{background:#eee;border:1px solid #ccc;border-radius:4px;padding:0 .3rem}
+  footer{color:#888;font-size:.85rem;margin-top:1.5rem}
+  #lang{padding:.5rem 1rem;border-radius:8px;border:1px solid #999;background:#fff;cursor:pointer}
+  .panel{border:1px solid #ddd;border-radius:12px;padding:1rem;margin-top:1rem;display:flex;gap:2rem;flex-wrap:wrap;align-items:center}
+  .panel h2{font-size:1rem;margin:0 0 .5rem}
+  .control label, .control .label{font-weight:600;display:block;margin-bottom:.35rem}
+  .control .hint{color:#666;font-size:.85rem}
+  .segmented{display:flex;gap:.4rem;flex-wrap:wrap}
+  .segmented button{padding:.45rem .9rem;border:1px solid #999;background:#fff;border-radius:8px;cursor:pointer}
+  .segmented button.active{background:#2563eb;color:#fff;border-color:#2563eb}
+  #settings-status{color:#15803d;font-weight:600}
+</style></head>
+<body>
+<header>
+  <h1>{{EVENT_NAME}} — <span data-i18n="title">Approval</span></h1>
+  <div class="tabs" id="tabs"></div>
+  <span id="count"></span>
+  <form method="post" action="/admin/logout" style="margin-left:auto"><button data-i18n="logout">Sign out</button></form>
+  <button id="lang" aria-label="Language / Idioma">PT</button>
+</header>
+<section class="panel" id="settings-panel">
+  <div class="control">
+    <h2 data-i18n="settings">Slideshow</h2>
+    <label for="speed" data-i18n="speed">Speed</label>
+    <input type="range" id="speed" min="2" max="30" step="1" value="6">
+    <output id="speed-value">6 s</output>
+    <div class="hint" data-i18n="lowerFaster">Lower = faster</div>
+  </div>
+  <div class="control">
+    <span class="label" data-i18n="perPage">Photos at a time</span>
+    <div class="segmented" id="perpage"></div>
+  </div>
+  <div class="control">
+    <span class="label" data-i18n="showQr">QR code</span>
+    <div class="segmented" id="showqr">
+      <button type="button" data-showqr="true" data-i18n="qrOn">On</button>
+      <button type="button" data-showqr="false" data-i18n="qrOff">Off</button>
+    </div>
+  </div>
+  <span id="settings-status" aria-live="polite"></span>
+</section>
+<div id="grid" class="grid"></div>
+<div id="empty" class="empty" hidden data-i18n="empty">Nothing here yet.</div>
+<footer data-i18n="keys">Keys: <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>A</kbd> approve · <kbd>X</kbd> reject · <kbd>H</kbd> hide. Pending list refreshes every 5&nbsp;s.</footer>
+<script>
+const I18N = {
+  en: { title: 'Approval', logout: 'Sign out', empty: 'Nothing here yet.', keys: 'Keys: <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>A</kbd> approve · <kbd>X</kbd> reject · <kbd>H</kbd> hide. Pending list refreshes every 5&nbsp;s.', tabs: { pending: 'Pending', approved: 'Approved', hidden: 'Hidden', rejected: 'Rejected' }, approve: 'Approve', reject: 'Reject', hide: 'Hide', photos: (n) => `${n} photo${n === 1 ? '' : 's'}`, failed: (s) => `Action failed (${s})`, settings: 'Slideshow', speed: 'Speed', lowerFaster: 'Lower = faster · seconds per page', perPage: 'Photos at a time', showQr: 'QR code', qrOn: 'On', qrOff: 'Off', rotate: 'Rotate', rotateFailed: 'Could not rotate this photo.', saved: 'Saved', saveFailed: 'Could not save settings', seconds: (n) => `${n} s` },
+  pt: { title: 'Aprovação', logout: 'Sair', empty: 'Ainda não há nada aqui.', keys: 'Teclas: <kbd>↑</kbd>/<kbd>↓</kbd> selecionar · <kbd>A</kbd> aprovar · <kbd>X</kbd> rejeitar · <kbd>H</kbd> ocultar. A lista de pendentes atualiza a cada 5&nbsp;s.', tabs: { pending: 'Pendentes', approved: 'Aprovadas', hidden: 'Ocultas', rejected: 'Rejeitadas' }, approve: 'Aprovar', reject: 'Rejeitar', hide: 'Ocultar', photos: (n) => `${n} fotografia${n === 1 ? '' : 's'}`, failed: (s) => `Ação falhada (${s})`, settings: 'Slideshow', speed: 'Velocidade', lowerFaster: 'Menor = mais rápido · segundos por página', perPage: 'Fotografias de cada vez', showQr: 'Código QR', qrOn: 'Ligado', qrOff: 'Desligado', rotate: 'Rodar', rotateFailed: 'Não foi possível rodar esta fotografia.', saved: 'Guardado', saveFailed: 'Não foi possível guardar as definições', seconds: (n) => `${n} s` },
+};
+let lang = localStorage.getItem('psw-lang') || (navigator.language?.startsWith('pt') ? 'pt' : 'en');
+const langBtn = document.getElementById('lang');
+const t = (key) => I18N[lang][key];
+function applyLang() {
+  langBtn.textContent = lang === 'en' ? 'PT' : 'EN';
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.innerHTML = t(el.dataset.i18n);
+  for (const b of tabsEl.children) b.textContent = t('tabs')[b.dataset.tab];
+  speedValue.textContent = t('seconds')(speedInput.value);
+  render();
+  localStorage.setItem('psw-lang', lang);
+}
+langBtn.onclick = () => { lang = lang === 'en' ? 'pt' : 'en'; applyLang(); };
+
+let tab = 'pending', items = [], selected = 0;
+const tabsEl = document.getElementById('tabs'), grid = document.getElementById('grid');
+const emptyEl = document.getElementById('empty'), countEl = document.getElementById('count');
+
+for (const key of ['pending', 'approved', 'hidden', 'rejected']) {
+  const b = document.createElement('button'); b.dataset.tab = key;
+  b.onclick = () => { tab = key; load(); };
+  tabsEl.append(b);
+}
+
+async function load() {
+  const res = await fetch('/admin/list?status=' + tab, { credentials: 'same-origin' });
+  if (!res.ok) { location.href = '/admin'; return; }
+  items = await res.json(); selected = Math.min(selected, Math.max(0, items.length - 1));
+  render();
+}
+function render() {
+  [...tabsEl.children].forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  countEl.textContent = t('photos')(items.length);
+  emptyEl.hidden = items.length > 0;
+  grid.innerHTML = '';
+  items.forEach((item, i) => {
+    const card = document.createElement('div'); card.className = 'card' + (i === selected ? ' selected' : '');
+    const img = document.createElement('img');
+    // Cache-bust on the content timestamp so a rotation is never masked by the
+    // 1-hour /photo cache after the grid re-renders.
+    img.src = '/photo/' + item.id + (item.decidedAt || item.uploadedAt ? '?v=' + encodeURIComponent(item.decidedAt || item.uploadedAt) : '');
+    img.alt = ''; img.loading = 'lazy'; card.append(img);
+    const actions = document.createElement('div'); actions.className = 'actions';
+    if (tab !== 'approved') {
+      const a = document.createElement('button'); a.className = 'approve'; a.textContent = t('approve');
+      a.onclick = () => act(item.id, 'approve'); actions.append(a);
+    }
+    if (tab === 'pending') {
+      const r = document.createElement('button'); r.className = 'reject'; r.textContent = t('reject');
+      r.onclick = () => act(item.id, 'reject'); actions.append(r);
+    }
+    if (tab === 'approved') {
+      const h = document.createElement('button'); h.className = 'hide'; h.textContent = t('hide');
+      h.onclick = () => act(item.id, 'hide'); actions.append(h);
+    }
+    const r = document.createElement('button'); r.className = 'rotate'; r.textContent = '⟳ ' + t('rotate');
+    // Stop the click bubbling to the card: the card handler re-renders the
+    // grid immediately, which would detach this card's <img> before rotate()
+    // finishes, so the updated thumbnail would never appear.
+    r.onclick = (e) => { e.stopPropagation(); rotate(item.id); }; actions.append(r);
+    card.append(actions); card.onclick = () => { selected = i; render(); };
+    grid.append(card);
+  });
+}
+async function act(id, action) {
+  const res = await fetch(`/admin/${id}/${action}`, { method: 'POST', credentials: 'same-origin' });
+  if (res.ok) { selected = Math.max(0, selected - 1); load(); } else alert(t('failed')(res.status));
+}
+
+// Rotate 90° clockwise with a canvas and store the new bytes via the server.
+// (No image decoder is available in a Worker, so the browser does the pixels.)
+const rotating = new Set(); // one rotation per photo at a time
+async function rotate(id) {
+  // A second click while one is in flight would fetch the same source and
+  // store the same result (a skipped rotation), so ignore it until done.
+  if (rotating.has(id)) return;
+  rotating.add(id);
+  try {
+    // Cache-bust: /photo is cacheable for an hour, so a plain fetch would
+    // re-rotate the pre-rotation image and appear to do nothing on repeat.
+    const res = await fetch(`/photo/${id}?v=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) throw new Error('fetch failed');
+    const src = await createImageBitmap(await res.blob());
+    const canvas = document.createElement('canvas');
+    canvas.width = src.height; canvas.height = src.width;
+    const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width / 2, canvas.height / 2); ctx.rotate(Math.PI / 2);
+    ctx.drawImage(src, -src.width / 2, -src.height / 2);
+    const rotated = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (!rotated) throw new Error('canvas failed');
+    const fd = new FormData(); fd.append('photo', rotated, 'photo.jpg');
+    const out = await fetch(`/admin/${id}/rotate`, { method: 'POST', body: fd, credentials: 'same-origin' });
+    if (!out.ok) throw new Error('save failed');
+    await load(); // re-render from the server so the thumbnail shows the rotation
+    const imgEl = grid.children[items.findIndex((i) => i.id === id)]?.querySelector('img');
+    if (imgEl) imgEl.src = `/photo/${id}?v=${Date.now()}`; // bypass the photo cache
+  } catch { alert(t('rotateFailed')); }
+  finally { rotating.delete(id); }
+}
+// --- Slideshow settings (speed slider + photos at a time) --------------------
+const speedInput = document.getElementById('speed'), speedValue = document.getElementById('speed-value');
+const perPageEl = document.getElementById('perpage'), statusEl = document.getElementById('settings-status');
+const showQrEl = document.getElementById('showqr');
+const PER_PAGE_OPTIONS = [1, 2, 3, 4, 6, 9, 12];
+let currentSettings = { intervalSeconds: 6, perPage: 1, showQr: false };
+
+for (const n of PER_PAGE_OPTIONS) {
+  const b = document.createElement('button'); b.textContent = n; b.dataset.perPage = n;
+  b.onclick = () => saveSettings({ perPage: n });
+  perPageEl.append(b);
+}
+
+function renderSettingsControls() {
+  speedInput.value = currentSettings.intervalSeconds;
+  speedValue.textContent = t('seconds')(currentSettings.intervalSeconds);
+  for (const b of perPageEl.children) b.classList.toggle('active', Number(b.dataset.perPage) === currentSettings.perPage);
+  for (const b of showQrEl.children) b.classList.toggle('active', (b.dataset.showqr === 'true') === (currentSettings.showQr !== false));
+}
+for (const b of showQrEl.children) b.onclick = () => saveSettings({ showQr: b.dataset.showqr === 'true' });
+async function loadSettings() {
+  const res = await fetch('/admin/settings', { credentials: 'same-origin' });
+  if (res.ok) { currentSettings = await res.json(); renderSettingsControls(); }
+}
+async function saveSettings(patch) {
+  const res = await fetch('/admin/settings', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+  });
+  if (res.ok) {
+    currentSettings = await res.json();
+    renderSettingsControls();
+    statusEl.textContent = t('saved');
+    setTimeout(() => { statusEl.textContent = ''; }, 2000);
+  } else {
+    statusEl.textContent = t('saveFailed'); statusEl.style.color = '#b91c1c';
+    setTimeout(() => { statusEl.style.color = ''; }, 3000);
+  }
+}
+speedInput.addEventListener('input', () => { speedValue.textContent = t('seconds')(speedInput.value); });
+speedInput.addEventListener('change', () => saveSettings({ intervalSeconds: Number(speedInput.value) }));
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowDown') { selected = Math.min(selected + 1, items.length - 1); render(); }
+  else if (e.key === 'ArrowUp') { selected = Math.max(selected - 1, 0); render(); }
+  else if (e.key === 'a' && items[selected]) act(items[selected].id, 'approve');
+  else if (e.key === 'x' && items[selected]) act(items[selected].id, 'reject');
+  else if (e.key === 'h' && items[selected]) act(items[selected].id, 'hide');
+  else if (e.key === 'r' && items[selected]) rotate(items[selected].id);
+});
+applyLang();
+setInterval(() => { if (tab === 'pending') load(); }, 5000);
+load(); loadSettings();
+</script></body></html>

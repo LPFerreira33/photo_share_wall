@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{EVENT_NAME}} — Share a photo</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem;text-align:center;color:#222}
+  h1{margin-bottom:.25rem} p.sub{color:#666;margin-top:0}
+  #drop{border:3px dashed #999;border-radius:16px;padding:2.5rem 1rem;cursor:pointer;background:#fafafa}
+  #drop.over{border-color:#2563eb;background:#eff6ff}
+  #drop input{display:none}
+  .big{display:inline-block;margin-top:.5rem;background:#2563eb;color:#fff;border:0;border-radius:12px;padding:1rem 2rem;font-size:1.1rem;cursor:pointer}
+  #status{margin-top:1.5rem;text-align:left}
+  .item{display:flex;gap:.75rem;align-items:center;border:1px solid #ddd;border-radius:10px;padding:.5rem .75rem;margin:.4rem 0}
+  .item img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+  .ok{color:#15803d}.err{color:#b91c1c}.busy{color:#b45309}
+  footer{margin-top:2rem;color:#888;font-size:.85rem}
+  #lang{position:fixed;top:12px;right:16px;padding:.5rem 1rem;border-radius:8px;border:1px solid #999;background:#fff;cursor:pointer}
+</style></head>
+<body>
+<button id="lang" aria-label="Language / Idioma">PT</button>
+<h1>{{EVENT_NAME}}</h1>
+<p class="sub" data-i18n="intro">Share your photos — they appear on the big screen once approved.</p>
+<div id="drop">
+  <div style="font-size:3rem">📷</div>
+  <div data-i18n="drop">Tap to choose photos, or drag &amp; drop them here</div>
+  <label class="big" for="file" data-i18n="choose">Choose photos</label>
+  <input id="file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple>
+</div>
+<p id="note" class="sub"></p>
+<div id="status"></div>
+<footer data-i18n="footer">Photos are resized to about 2000&nbsp;px in your browser before uploading. JPEG &amp; PNG only, max 8&nbsp;MB each.</footer>
+<script>
+const I18N = {
+  en: {
+    intro: 'Share your photos — they appear on the big screen once approved.',
+    drop: 'Tap to choose photos, or drag & drop them here',
+    choose: 'Choose photos',
+    footer: 'Photos are resized to about 2000&nbsp;px in your browser before uploading. JPEG & PNG only, max 8&nbsp;MB each.',
+    noToken: 'This link is missing its event code — please scan the QR code again.',
+    preparing: 'Preparing…', uploading: 'Uploading…', retrying: 'Retrying…',
+    sent: '✓ Sent for approval', unreadable: 'Could not read this photo. HEIC photos are not supported — please choose a JPEG or PNG.',
+  },
+  pt: {
+    intro: 'Partilhe as suas fotografias — aparecem no ecrã grande após aprovação.',
+    drop: 'Toque para escolher fotografias, ou arraste e largue aqui',
+    choose: 'Escolher fotografias',
+    footer: 'As fotografias são reduzidas para cerca de 2000&nbsp;px no seu navegador antes do envio. Apenas JPEG e PNG, máx. 8&nbsp;MB cada.',
+    noToken: 'Este link não tem o código do evento — por favor, volte a ler o código QR.',
+    preparing: 'A preparar…', uploading: 'A enviar…', retrying: 'A tentar novamente…',
+    sent: '✓ Enviada para aprovação', unreadable: 'Não foi possível ler esta fotografia. Fotografias HEIC não são suportadas — escolha um JPEG ou PNG.',
+  },
+};
+let lang = localStorage.getItem('psw-lang') || (navigator.language?.startsWith('pt') ? 'pt' : 'en');
+const langBtn = document.getElementById('lang');
+const t = (key) => I18N[lang][key];
+function applyLang() {
+  langBtn.textContent = lang === 'en' ? 'PT' : 'EN';
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-i18n]')) el.innerHTML = t(el.dataset.i18n);
+  if (!TOKEN) noteEl.textContent = t('noToken');
+  for (const item of statusEl.querySelectorAll('.item')) renderItem(item);
+  localStorage.setItem('psw-lang', lang);
+}
+langBtn.onclick = () => { lang = lang === 'en' ? 'pt' : 'en'; applyLang(); };
+
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const MAX_DIM = 2000, CONCURRENCY = 3, MAX_ATTEMPTS = 3;
+const drop = document.getElementById('drop'), input = document.getElementById('file');
+const statusEl = document.getElementById('status'), noteEl = document.getElementById('note');
+applyLang();
+
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); enqueue(e.dataTransfer.files); });
+input.addEventListener('change', () => { enqueue(input.files); input.value = ''; });
+
+const queue = []; let active = 0;
+function enqueue(files) { [...files].forEach(f => { if (f) queue.push(f); }); pump(); }
+async function pump() {
+  while (active < CONCURRENCY && queue.length) {
+    active++; processOne(queue.shift()).finally(() => { active--; pump(); });
+  }
+}
+
+async function loadImage(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { /* HEIC and other undecodable formats land here */ }
+  return await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img); img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function resize(file) {
+  const src = await loadImage(file);
+  const scale = Math.min(1, MAX_DIM / Math.max(src.width, src.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(src.width * scale));
+  canvas.height = Math.max(1, Math.round(src.height * scale));
+  canvas.getContext('2d').drawImage(src, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.88));
+  if (!blob) throw new Error('Could not process this image.');
+  return blob;
+}
+
+async function uploadOnce(blob) {
+  const fd = new FormData(); fd.append('photo', blob, 'photo.jpg');
+  const res = await fetch('/upload?token=' + encodeURIComponent(TOKEN), { method: 'POST', body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('Upload failed (' + res.status + ')'));
+  return data;
+}
+
+// Per-file status is stored on the DOM node so a language switch can re-render it.
+function setItemState(item, state, message) {
+  item.dataset.state = state; item.dataset.message = message || '';
+  renderItem(item);
+}
+function renderItem(item) {
+  const label = item.querySelector('.label');
+  const cls = { ok: 'ok', err: 'err', busy: 'busy' }[item.dataset.state] || 'busy';
+  const text = item.dataset.message || t(item.dataset.state);
+  label.innerHTML = `<strong class="${cls}">${escapeHtml(text)}</strong> ${escapeHtml(item.dataset.name)}`;
+}
+
+async function processOne(file) {
+  const item = document.createElement('div'); item.className = 'item';
+  item.dataset.name = file.name;
+  const img = document.createElement('img'); item.append(img);
+  const label = document.createElement('div'); label.className = 'label'; item.append(label);
+  statusEl.prepend(item);
+  const u = URL.createObjectURL(file); img.src = u; img.onload = () => URL.revokeObjectURL(u);
+  setItemState(item, 'preparing');
+  let blob;
+  try { blob = await resize(file); }
+  catch { setItemState(item, 'err', t('unreadable')); return; }
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    setItemState(item, attempt > 1 ? 'retrying' : 'uploading');
+    try { await uploadOnce(blob); setItemState(item, 'ok', t('sent')); return; }
+    catch (e) {
+      if (attempt === MAX_ATTEMPTS) { setItemState(item, 'err', '✗ ' + e.message); return; }
+      await new Promise(r => setTimeout(r, 1000 * attempt));
+    }
+  }
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+</script></body></html>
