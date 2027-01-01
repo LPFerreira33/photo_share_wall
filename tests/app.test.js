@@ -68,19 +68,19 @@ describe('POST /upload safeguards', () => {
 describe('slideshow settings', () => {
   const admin = { headers: { 'X-Admin-Password': 'pw123' } };
   test('defaults, admin save, slideshow reads back the same values', async () => {
-    expect(await (await app.request('/admin/settings', admin)).json()).toEqual({ intervalSeconds: 6, perPage: 1, showQr: false });
+    expect(await (await app.request('/admin/settings', admin)).json()).toEqual({ intervalSeconds: 6, perPage: 1, showQr: false, autoApprove: false });
     const saved = await app.request('/admin/settings', {
       method: 'POST', headers: { ...admin.headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ intervalSeconds: 3, perPage: 4 }),
     });
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false });
-    expect(await (await app.request('/slideshow/settings?token=test-token')).json()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false });
+    expect(await saved.json()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false, autoApprove: false });
+    expect(await (await app.request('/slideshow/settings?token=test-token')).json()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false, autoApprove: false });
     const qrOff = await app.request('/admin/settings', {
       method: 'POST', headers: { ...admin.headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ showQr: false }),
     });
-    expect(await qrOff.json()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false });
+    expect(await qrOff.json()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false, autoApprove: false });
   });
   test('out-of-range / wrong types -> 400; unauthenticated -> 401/403', async () => {
     for (const body of [{ intervalSeconds: 1 }, { intervalSeconds: 31 }, { perPage: 0 }, { perPage: 13 }, { perPage: 'many' }, { showQr: 'yes' }, {}]) {
@@ -91,6 +91,38 @@ describe('slideshow settings', () => {
     }
     expect((await app.request('/admin/settings')).status).toBe(401);
     expect((await app.request('/slideshow/settings')).status).toBe(403);
+  });
+});
+
+describe('bulk approve + auto-approve', () => {
+  const admin = { headers: { 'X-Admin-Password': 'pw123' } };
+  const postJson = (url, body, headers = {}) =>
+    app.request(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+  test('bulk approves several photos at once, dedupes, reports unknown ids', async () => {
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push((await (await upload(JPEG)).json()).id);
+    const res = await postJson('/admin/bulk', { ids: [...ids, ids[0], 'nope-nope'] }, admin.headers);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.approved.sort()).toEqual([...ids].sort());
+    expect(body.failed).toEqual(['nope-nope']);
+    expect((await (await app.request('/feed', admin)).json()).length).toBe(3);
+  });
+
+  test('bulk validates input and requires admin', async () => {
+    expect((await postJson('/admin/bulk', { ids: [] }, admin.headers)).status).toBe(400);
+    expect((await postJson('/admin/bulk', { ids: 'x' }, admin.headers)).status).toBe(400);
+    expect((await postJson('/admin/bulk', { ids: ['a'] })).status).toBe(401);
+  });
+
+  test('auto-approve lands uploads straight in approved', async () => {
+    await postJson('/admin/settings', { autoApprove: true }, admin.headers);
+    const up = await upload(JPEG);
+    expect((await up.json()).status).toBe('approved');
+    expect((await (await app.request('/admin/list?status=pending', admin)).json()).length).toBe(0);
+    await postJson('/admin/settings', { autoApprove: false }, admin.headers);
+    expect((await (await upload(JPEG)).json()).status).toBe('pending');
   });
 });
 

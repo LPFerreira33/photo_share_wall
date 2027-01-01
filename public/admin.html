@@ -27,6 +27,26 @@
   .segmented button{padding:.45rem .9rem;border:1px solid #999;background:#fff;border-radius:8px;cursor:pointer}
   .segmented button.active{background:#2563eb;color:#fff;border-color:#2563eb}
   #settings-status{color:#15803d;font-weight:600}
+  /* On/off switch toggles (QR code, auto-approve). */
+  .toggle-control{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+  .toggle-control .label{margin-bottom:0;flex:1}
+  .switch{position:relative;display:inline-block;width:52px;height:28px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .switch .slider{position:absolute;inset:0;background:#cbd5e1;border-radius:999px;transition:background .2s;cursor:pointer}
+  .switch .slider:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .switch input:checked + .slider{background:#2563eb}
+  .switch input:checked + .slider:before{transform:translateX(24px)}
+  .switch input:focus-visible + .slider{outline:2px solid #2563eb;outline-offset:2px}
+  .toggle-state{color:#666;font-size:.9rem;min-width:2.2rem}
+  .toggle-control .hint{flex-basis:100%;margin-top:-.4rem}
+  .card{position:relative}
+  .card.checked{border-color:#15803d;box-shadow:0 0 0 2px #15803d}
+  .card .check{position:absolute;top:.5rem;left:.5rem;width:1.4rem;height:1.4rem;cursor:pointer;z-index:2;accent-color:#15803d}
+  #bulk-bar{align-items:center}
+  #bulk-bar button{padding:.5rem 1rem;border:1px solid #999;background:#fff;border-radius:8px;cursor:pointer}
+  #bulk-bar button.approve{background:#15803d;color:#fff;border-color:#15803d}
+  #bulk-bar button:disabled{opacity:.5;cursor:default}
+  #bulk-status{color:#15803d;font-weight:600}
 </style></head>
 <body>
 <header>
@@ -48,22 +68,38 @@
     <span class="label" data-i18n="perPage">Photos at a time</span>
     <div class="segmented" id="perpage"></div>
   </div>
-  <div class="control">
-    <span class="label" data-i18n="showQr">QR code</span>
-    <div class="segmented" id="showqr">
-      <button type="button" data-showqr="true" data-i18n="qrOn">On</button>
-      <button type="button" data-showqr="false" data-i18n="qrOff">Off</button>
-    </div>
+  <div class="control toggle-control">
+    <label class="label" for="showqr-toggle" data-i18n="showQr">QR code</label>
+    <label class="switch">
+      <input type="checkbox" id="showqr-toggle">
+      <span class="slider"></span>
+    </label>
+    <span class="toggle-state" id="showqr-state">Off</span>
+  </div>
+  <div class="control toggle-control">
+    <label class="label" for="autoapprove-toggle" data-i18n="autoApprove">Auto-approve</label>
+    <label class="switch">
+      <input type="checkbox" id="autoapprove-toggle">
+      <span class="slider"></span>
+    </label>
+    <span class="toggle-state" id="autoapprove-state">Off</span>
+    <div class="hint" data-i18n="autoApproveHint">New uploads go straight to the slideshow</div>
   </div>
   <span id="settings-status" aria-live="polite"></span>
+</section>
+<section id="bulk-bar" class="panel" hidden>
+  <button type="button" id="select-all" data-i18n="selectAll">Select all</button>
+  <span id="selected-count"></span>
+  <button type="button" id="approve-selected" class="approve" disabled>Approve selected</button>
+  <span id="bulk-status" aria-live="polite"></span>
 </section>
 <div id="grid" class="grid"></div>
 <div id="empty" class="empty" hidden data-i18n="empty">Nothing here yet.</div>
 <footer data-i18n="keys">Keys: <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>A</kbd> approve · <kbd>X</kbd> reject · <kbd>H</kbd> hide. Pending list refreshes every 5&nbsp;s.</footer>
 <script>
 const I18N = {
-  en: { title: 'Approval', logout: 'Sign out', empty: 'Nothing here yet.', keys: 'Keys: <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>A</kbd> approve · <kbd>X</kbd> reject · <kbd>H</kbd> hide. Pending list refreshes every 5&nbsp;s.', tabs: { pending: 'Pending', approved: 'Approved', hidden: 'Hidden', rejected: 'Rejected' }, approve: 'Approve', reject: 'Reject', hide: 'Hide', photos: (n) => `${n} photo${n === 1 ? '' : 's'}`, failed: (s) => `Action failed (${s})`, settings: 'Slideshow', speed: 'Speed', lowerFaster: 'Lower = faster · seconds per page', perPage: 'Photos at a time', showQr: 'QR code', qrOn: 'On', qrOff: 'Off', rotate: 'Rotate', rotateFailed: 'Could not rotate this photo.', saved: 'Saved', saveFailed: 'Could not save settings', seconds: (n) => `${n} s` },
-  pt: { title: 'Aprovação', logout: 'Sair', empty: 'Ainda não há nada aqui.', keys: 'Teclas: <kbd>↑</kbd>/<kbd>↓</kbd> selecionar · <kbd>A</kbd> aprovar · <kbd>X</kbd> rejeitar · <kbd>H</kbd> ocultar. A lista de pendentes atualiza a cada 5&nbsp;s.', tabs: { pending: 'Pendentes', approved: 'Aprovadas', hidden: 'Ocultas', rejected: 'Rejeitadas' }, approve: 'Aprovar', reject: 'Rejeitar', hide: 'Ocultar', photos: (n) => `${n} fotografia${n === 1 ? '' : 's'}`, failed: (s) => `Ação falhada (${s})`, settings: 'Slideshow', speed: 'Velocidade', lowerFaster: 'Menor = mais rápido · segundos por página', perPage: 'Fotografias de cada vez', showQr: 'Código QR', qrOn: 'Ligado', qrOff: 'Desligado', rotate: 'Rodar', rotateFailed: 'Não foi possível rodar esta fotografia.', saved: 'Guardado', saveFailed: 'Não foi possível guardar as definições', seconds: (n) => `${n} s` },
+  en: { title: 'Approval', logout: 'Sign out', empty: 'Nothing here yet.', keys: 'Keys: <kbd>↑</kbd>/<kbd>↓</kbd> select · <kbd>A</kbd> approve · <kbd>X</kbd> reject · <kbd>H</kbd> hide · <kbd>S</kbd> check photo. Pending list refreshes every 5&nbsp;s.', tabs: { pending: 'Pending', approved: 'Approved', hidden: 'Hidden', rejected: 'Rejected' }, approve: 'Approve', reject: 'Reject', hide: 'Hide', photos: (n) => `${n} photo${n === 1 ? '' : 's'}`, failed: (s) => `Action failed (${s})`, settings: 'Settings', speed: 'Speed', lowerFaster: 'Lower = faster · seconds per page', perPage: 'Photos at a time', showQr: 'QR code', qrOn: 'On', qrOff: 'Off', autoApprove: 'Auto-approve', autoApproveHint: 'New uploads go straight to the slideshow', selectAll: 'Select all', deselectAll: 'Deselect all', approveSelected: (n) => `Approve selected (${n})`, selectedCount: (n) => `${n} selected`, bulkDone: (n, f) => f ? `${n} approved, ${f} failed` : `${n} approved`, rotate: 'Rotate', rotateFailed: 'Could not rotate this photo.', saved: 'Saved', saveFailed: 'Could not save settings', seconds: (n) => `${n} s` },
+  pt: { title: 'Aprovação', logout: 'Sair', empty: 'Ainda não há nada aqui.', keys: 'Teclas: <kbd>↑</kbd>/<kbd>↓</kbd> selecionar · <kbd>A</kbd> aprovar · <kbd>X</kbd> rejeitar · <kbd>H</kbd> ocultar · <kbd>S</kbd> marcar fotografia. A lista de pendentes atualiza a cada 5&nbsp;s.', tabs: { pending: 'Pendentes', approved: 'Aprovadas', hidden: 'Ocultas', rejected: 'Rejeitadas' }, approve: 'Aprovar', reject: 'Rejeitar', hide: 'Ocultar', photos: (n) => `${n} fotografia${n === 1 ? '' : 's'}`, failed: (s) => `Ação falhada (${s})`, settings: 'Definições', speed: 'Velocidade', lowerFaster: 'Menor = mais rápido · segundos por página', perPage: 'Fotografias de cada vez', showQr: 'Código QR', qrOn: 'Ligado', qrOff: 'Desligado', autoApprove: 'Aprovação automática', autoApproveHint: 'Novos envios vão direto para o slideshow', selectAll: 'Selecionar todas', deselectAll: 'Desmarcar todas', approveSelected: (n) => `Aprovar selecionadas (${n})`, selectedCount: (n) => `${n} selecionadas`, bulkDone: (n, f) => f ? `${n} aprovadas, ${f} falharam` : `${n} aprovadas`, rotate: 'Rodar', rotateFailed: 'Não foi possível rodar esta fotografia.', saved: 'Guardado', saveFailed: 'Não foi possível guardar as definições', seconds: (n) => `${n} s` },
 };
 let lang = localStorage.getItem('psw-lang') || (navigator.language?.startsWith('pt') ? 'pt' : 'en');
 const langBtn = document.getElementById('lang');
@@ -74,14 +110,18 @@ function applyLang() {
   for (const el of document.querySelectorAll('[data-i18n]')) el.innerHTML = t(el.dataset.i18n);
   for (const b of tabsEl.children) b.textContent = t('tabs')[b.dataset.tab];
   speedValue.textContent = t('seconds')(speedInput.value);
-  render();
+  render(); renderSettingsControls();
   localStorage.setItem('psw-lang', lang);
 }
 langBtn.onclick = () => { lang = lang === 'en' ? 'pt' : 'en'; applyLang(); };
 
 let tab = 'pending', items = [], selected = 0;
+const checked = new Set(); // ids ticked for bulk approve (pending tab only)
 const tabsEl = document.getElementById('tabs'), grid = document.getElementById('grid');
 const emptyEl = document.getElementById('empty'), countEl = document.getElementById('count');
+const bulkBar = document.getElementById('bulk-bar'), selectAllBtn = document.getElementById('select-all');
+const selectedCountEl = document.getElementById('selected-count'), approveSelectedBtn = document.getElementById('approve-selected');
+const bulkStatusEl = document.getElementById('bulk-status');
 
 for (const key of ['pending', 'approved', 'hidden', 'rejected']) {
   const b = document.createElement('button'); b.dataset.tab = key;
@@ -93,6 +133,8 @@ async function load() {
   const res = await fetch('/admin/list?status=' + tab, { credentials: 'same-origin' });
   if (!res.ok) { location.href = '/admin'; return; }
   items = await res.json(); selected = Math.min(selected, Math.max(0, items.length - 1));
+  // Drop selections for photos that left this tab (e.g. approved elsewhere).
+  for (const id of [...checked]) if (!items.some((i) => i.id === id)) checked.delete(id);
   render();
 }
 function render() {
@@ -101,7 +143,16 @@ function render() {
   emptyEl.hidden = items.length > 0;
   grid.innerHTML = '';
   items.forEach((item, i) => {
-    const card = document.createElement('div'); card.className = 'card' + (i === selected ? ' selected' : '');
+    const card = document.createElement('div');
+    card.className = 'card' + (i === selected ? ' selected' : '') + (checked.has(item.id) ? ' checked' : '');
+    if (tab === 'pending') {
+      const box = document.createElement('input');
+      box.type = 'checkbox'; box.className = 'check'; box.checked = checked.has(item.id);
+      box.setAttribute('aria-label', t('approveSelected')(1).replace(/\s*\(\d+\)$/, ''));
+      box.onchange = (e) => { e.stopPropagation(); toggleChecked(item.id); };
+      box.onclick = (e) => e.stopPropagation();
+      card.append(box);
+    }
     const img = document.createElement('img');
     // Cache-bust on the content timestamp so a rotation is never masked by the
     // 1-hour /photo cache after the grid re-renders.
@@ -128,7 +179,45 @@ function render() {
     card.append(actions); card.onclick = () => { selected = i; render(); };
     grid.append(card);
   });
+  renderBulkBar();
 }
+
+function renderBulkBar() {
+  bulkBar.hidden = tab !== 'pending';
+  if (bulkBar.hidden) return;
+  const allChecked = items.length > 0 && items.every((i) => checked.has(i.id));
+  selectAllBtn.textContent = allChecked ? t('deselectAll') : t('selectAll');
+  selectedCountEl.textContent = checked.size ? t('selectedCount')(checked.size) : '';
+  approveSelectedBtn.textContent = t('approveSelected')(checked.size);
+  approveSelectedBtn.disabled = checked.size === 0;
+}
+function toggleChecked(id) {
+  checked.has(id) ? checked.delete(id) : checked.add(id);
+  render();
+}
+selectAllBtn.onclick = () => {
+  if (items.length && items.every((i) => checked.has(i.id))) {
+    for (const i of items) checked.delete(i.id);
+  } else {
+    for (const i of items) checked.add(i.id);
+  }
+  bulkStatusEl.textContent = '';
+  render();
+};
+approveSelectedBtn.onclick = async () => {
+  const res = await fetch('/admin/bulk', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids: [...checked] }),
+  });
+  if (!res.ok) { bulkStatusEl.textContent = t('failed')(res.status); bulkStatusEl.style.color = '#b91c1c'; return; }
+  const result = await res.json();
+  for (const id of result.approved) checked.delete(id);
+  bulkStatusEl.style.color = '';
+  bulkStatusEl.textContent = t('bulkDone')(result.approved.length, result.failed.length);
+  setTimeout(() => { bulkStatusEl.textContent = ''; }, 3000);
+  load();
+};
 async function act(id, action) {
   const res = await fetch(`/admin/${id}/${action}`, { method: 'POST', credentials: 'same-origin' });
   if (res.ok) { selected = Math.max(0, selected - 1); load(); } else alert(t('failed')(res.status));
@@ -167,9 +256,10 @@ async function rotate(id) {
 // --- Slideshow settings (speed slider + photos at a time) --------------------
 const speedInput = document.getElementById('speed'), speedValue = document.getElementById('speed-value');
 const perPageEl = document.getElementById('perpage'), statusEl = document.getElementById('settings-status');
-const showQrEl = document.getElementById('showqr');
+const showQrToggle = document.getElementById('showqr-toggle'), showQrState = document.getElementById('showqr-state');
+const autoApproveToggle = document.getElementById('autoapprove-toggle'), autoApproveState = document.getElementById('autoapprove-state');
 const PER_PAGE_OPTIONS = [1, 2, 3, 4, 6, 9, 12];
-let currentSettings = { intervalSeconds: 6, perPage: 1, showQr: false };
+let currentSettings = { intervalSeconds: 6, perPage: 1, showQr: false, autoApprove: false };
 
 for (const n of PER_PAGE_OPTIONS) {
   const b = document.createElement('button'); b.textContent = n; b.dataset.perPage = n;
@@ -181,9 +271,13 @@ function renderSettingsControls() {
   speedInput.value = currentSettings.intervalSeconds;
   speedValue.textContent = t('seconds')(currentSettings.intervalSeconds);
   for (const b of perPageEl.children) b.classList.toggle('active', Number(b.dataset.perPage) === currentSettings.perPage);
-  for (const b of showQrEl.children) b.classList.toggle('active', (b.dataset.showqr === 'true') === (currentSettings.showQr !== false));
+  showQrToggle.checked = currentSettings.showQr === true;
+  showQrState.textContent = t(showQrToggle.checked ? 'qrOn' : 'qrOff');
+  autoApproveToggle.checked = currentSettings.autoApprove === true;
+  autoApproveState.textContent = t(autoApproveToggle.checked ? 'qrOn' : 'qrOff');
 }
-for (const b of showQrEl.children) b.onclick = () => saveSettings({ showQr: b.dataset.showqr === 'true' });
+showQrToggle.onchange = () => saveSettings({ showQr: showQrToggle.checked });
+autoApproveToggle.onchange = () => saveSettings({ autoApprove: autoApproveToggle.checked });
 async function loadSettings() {
   const res = await fetch('/admin/settings', { credentials: 'same-origin' });
   if (res.ok) { currentSettings = await res.json(); renderSettingsControls(); }
@@ -214,6 +308,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'x' && items[selected]) act(items[selected].id, 'reject');
   else if (e.key === 'h' && items[selected]) act(items[selected].id, 'hide');
   else if (e.key === 'r' && items[selected]) rotate(items[selected].id);
+  else if ((e.key === 's' || e.key === 'S') && items[selected] && tab === 'pending') toggleChecked(items[selected].id);
 });
 applyLang();
 setInterval(() => { if (tab === 'pending') load(); }, 5000);

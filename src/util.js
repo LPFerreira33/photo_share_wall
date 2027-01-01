@@ -5,7 +5,7 @@ export const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB per plan
 
 // Slideshow settings shared by the admin page and the slideshow (stored in
 // the storage backend so cloud-admin changes can sync to the laptop).
-export const DEFAULT_SLIDESHOW_SETTINGS = { intervalSeconds: 6, perPage: 1, showQr: false };
+export const DEFAULT_SLIDESHOW_SETTINGS = { intervalSeconds: 6, perPage: 1, showQr: false, autoApprove: false };
 export const SLIDESHOW_INTERVAL_RANGE = { min: 2, max: 30 };
 export const SLIDESHOW_PER_PAGE_RANGE = { min: 1, max: 12 };
 
@@ -26,6 +26,10 @@ export function sanitizeSlideshowSettings(patch) {
   if ('showQr' in patch) {
     if (typeof patch.showQr !== 'boolean') return null;
     out.showQr = patch.showQr;
+  }
+  if ('autoApprove' in patch) {
+    if (typeof patch.autoApprove !== 'boolean') return null;
+    out.autoApprove = patch.autoApprove;
   }
   return out;
 }

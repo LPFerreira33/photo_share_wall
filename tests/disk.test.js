@@ -12,9 +12,9 @@ afterEach(async () => rm(dir, { recursive: true, force: true }));
 
 describe('DiskStorage slideshow settings', () => {
   test('defaults, partial update persists, invalid patch rejected', async () => {
-    expect(await storage.getSettings()).toEqual({ intervalSeconds: 6, perPage: 1, showQr: false });
-    expect(await storage.setSettings({ perPage: 9 })).toEqual({ intervalSeconds: 6, perPage: 9, showQr: false });
-    expect(await storage.getSettings()).toEqual({ intervalSeconds: 6, perPage: 9, showQr: false });
+    expect(await storage.getSettings()).toEqual({ intervalSeconds: 6, perPage: 1, showQr: false, autoApprove: false });
+    expect(await storage.setSettings({ perPage: 9 })).toEqual({ intervalSeconds: 6, perPage: 9, showQr: false, autoApprove: false });
+    expect(await storage.getSettings()).toEqual({ intervalSeconds: 6, perPage: 9, showQr: false, autoApprove: false });
     expect(await storage.setSettings({ intervalSeconds: 99 })).toBeNull();
     expect((await storage.getSettings()).intervalSeconds).toBe(6);
   });

@@ -24,9 +24,9 @@ class FakeBucket {
 
 test('R2Storage slideshow settings round-trip in the bucket', async () => {
   const storage = new R2Storage(new FakeBucket());
-  expect(await storage.getSettings()).toEqual({ intervalSeconds: 6, perPage: 1, showQr: false });
-  expect(await storage.setSettings({ intervalSeconds: 12 })).toEqual({ intervalSeconds: 12, perPage: 1, showQr: false });
-  expect(await storage.getSettings()).toEqual({ intervalSeconds: 12, perPage: 1, showQr: false });
+  expect(await storage.getSettings()).toEqual({ intervalSeconds: 6, perPage: 1, showQr: false, autoApprove: false });
+  expect(await storage.setSettings({ intervalSeconds: 12 })).toEqual({ intervalSeconds: 12, perPage: 1, showQr: false, autoApprove: false });
+  expect(await storage.getSettings()).toEqual({ intervalSeconds: 12, perPage: 1, showQr: false, autoApprove: false });
   expect(await storage.setSettings({ perPage: 99 })).toBeNull();
 });
 

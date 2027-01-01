@@ -46,5 +46,5 @@ test('sync downloads approved only; second sync removes hidden ones', async () =
   // Slideshow settings edited upstream sync down to the laptop.
   await remote.setSettings({ intervalSeconds: 3, perPage: 4 });
   await syncOnce({ workerUrl: base, adminPassword: 'syncpw', storage: local, log: () => {} });
-  expect(await local.getSettings()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false });
+  expect(await local.getSettings()).toEqual({ intervalSeconds: 3, perPage: 4, showQr: false, autoApprove: false });
 });

@@ -15,7 +15,8 @@ photos appear on a big screen. One codebase (Hono), two Windows programs:
 - **Guest upload** — one button, multiple photos at a time, resized in the
   browser to about 2000 px, with automatic retries.
 - **Approval workflow** — grid of pending photos, approve / reject / hide,
-  and rotate any photo 90° in place.
+  bulk-approve a selection (or all pending at once), rotate any photo 90°
+  in place, and optionally auto-approve every new upload.
 - **Slideshow** — approved photos on a big screen, newest first, with
   configurable speed (2–30 s per page), 1–12 photos per page in a grid, and
   an optional QR code for guests to scan. Changes apply live, no restart.
@@ -80,6 +81,7 @@ Storage interface (both backends): `put`, `list`, `get`, `approve`, `reject`,
 | `POST /upload` | Receive one photo | Event token |
 | `GET /admin` | Approval page | Admin password (cookie session) |
 | `POST /admin/:id/:action` | Approve, reject or hide | Admin password |
+| `POST /admin/bulk` | Approve many photos at once | Admin password |
 | `POST /admin/:id/rotate` | Store a canvas-rotated copy of the photo | Admin password |
 | `GET /admin/list?status=` | Pending/approved/hidden/rejected JSON | Admin password |
 | `GET /feed` | List of approved photos | Admin password |
@@ -91,10 +93,10 @@ Storage interface (both backends): `put`, `list`, `get`, `approve`, `reject`,
 | `GET /health` | Startup check | Open |
 | `GET /sync/list`, `GET /sync/photo/:id`, `GET /sync/settings` | Sync endpoints for the cloud .exe | `X-Admin-Password` header |
 
-Slideshow speed, photos per page, and QR visibility are set on the admin
-page and polled by the slideshow every 5 seconds, so changes apply without
-restarting it; in cloud mode the cloud `.exe` syncs them down too. Newly
-approved photos jump to the front of the slideshow (newest first).
+Slideshow speed, photos per page, QR visibility, and auto-approve are set
+on the admin page. Slideshow settings are polled every 5 seconds, so changes
+apply without restarting it; in cloud mode the cloud `.exe` syncs them down
+too. Newly approved photos jump to the front of the slideshow (newest first).
 
 ## Safeguards
 

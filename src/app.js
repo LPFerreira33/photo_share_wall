@@ -68,8 +68,12 @@ export function createApp({ getConfig, getStorage }) {
     if (bytes.byteLength === 0) return c.json({ error: 'Empty file.' }, 400);
     const detected = detectImageType(bytes); // content check, not extension/MIME claim
     if (!detected) return c.json({ error: 'Only JPEG and PNG photos are accepted.' }, 415);
-    const record = await storage(c).put({ bytes, mime: detected.mime, originalName: file.name });
-    return c.json({ ok: true, id: record.id }, 201);
+    let record = await storage(c).put({ bytes, mime: detected.mime, originalName: file.name });
+    if ((await storage(c).getSettings()).autoApprove) {
+      const approved = await storage(c).approve(record.id);
+      if (approved) record = approved;
+    }
+    return c.json({ ok: true, id: record.id, status: record.status }, 201);
   });
 
   // --- Admin ----------------------------------------------------------------
@@ -123,6 +127,24 @@ export function createApp({ getConfig, getStorage }) {
     const record = await storage(c).replace(id, { bytes, mime: detected.mime });
     if (!record) return c.json({ error: 'Photo not found.' }, 404);
     return c.json({ ok: true, id: record.id, status: record.status, mime: record.mime });
+  });
+
+  // Approve many photos at once from the admin page's selection.
+  app.post('/admin/bulk', async (c) => {
+    const denied = await requireAdmin(c);
+    if (denied) return denied;
+    const body = await c.req.json().catch(() => null);
+    const ids = body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200) {
+      return c.json({ error: 'ids must be a non-empty array of at most 200 photo ids.' }, 400);
+    }
+    const approved = [], failed = [];
+    for (const id of [...new Set(ids)]) {
+      if (!isValidId(id)) { failed.push(id); continue; }
+      const record = await storage(c).approve(id);
+      (record ? approved : failed).push(id);
+    }
+    return c.json({ ok: true, approved, failed });
   });
 
   app.post('/admin/:id/:action', async (c) => {

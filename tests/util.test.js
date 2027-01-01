@@ -21,6 +21,10 @@ describe('ids', () => {
 });
 
 describe('sanitizeSlideshowSettings', () => {
+  test('autoApprove must be a real boolean', () => {
+    expect(sanitizeSlideshowSettings({ autoApprove: true })).toEqual({ autoApprove: true });
+    expect(sanitizeSlideshowSettings({ autoApprove: 'true' })).toBeNull();
+  });
   test('showQr must be a real boolean', () => {
     expect(sanitizeSlideshowSettings({ showQr: false })).toEqual({ showQr: false });
     expect(sanitizeSlideshowSettings({ showQr: 'false' })).toBeNull();
